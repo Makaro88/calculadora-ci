@@ -1,0 +1,4 @@
+web:
+  build:
+    image: pipeline-calculadora-web
+    dockerfile: Dockerfile

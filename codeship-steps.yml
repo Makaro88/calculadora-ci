@@ -1,0 +1,6 @@
+- name: Run tests
+  service: web
+  command: python -m pytest
+- name: Build check
+  service: web
+  command: echo "Build exitoso en Codeship"
