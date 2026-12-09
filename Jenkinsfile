@@ -2,35 +2,51 @@ pipeline {
     agent any
 
     stages {
-        stage('Preparar Entorno') {
+        stage('Checkout Explicit') {
             steps {
-                echo 'Verificando herramientas...'
-                sh 'docker --version'
-                sh 'docker compose version'
+                echo 'Clonando repositorio...'
+                checkout scm
             }
         }
         
         stage('Pruebas Unitarias') {
             steps {
                 echo 'Ejecutando pruebas con pytest...'
-                // Creamos el entorno virtual y usamos sus rutas absolutas
                 sh 'python3 -m venv venv'
                 sh './venv/bin/pip install pytest'
                 sh './venv/bin/python -m pytest'
             }
         }
 
-        stage('Construir Contenedores') {
+        stage('Construir Imágenes Docker') {
             steps {
-                echo 'Construyendo los contenedores de la app...'
+                echo 'Construyendo los contenedores y etiquetando...'
                 sh 'docker compose build'
+                sh 'docker tag pipeline-calculadora-web:latest pipeline-calculadora-web:build-${BUILD_NUMBER}'
+            }
+        }
+
+        stage('Prueba de Integración (Web -> Redis)') {
+            steps {
+                echo 'Levantando contenedores y verificando comunicación...'
+                sh 'docker compose up -d'
+                sh 'sleep 5'
+                sh 'docker compose exec -T web python -c "import urllib.request, json; req = urllib.request.Request(\'http://localhost:5000/operar\', data=json.dumps({\'a\': 5, \'b\': 3, \'op\': \'suma\'}).encode(), headers={\'Content-Type\': \'application/json\'}); print(urllib.request.urlopen(req).read())"'
             }
         }
     }
     
     post {
+        success {
+            echo 'Pipeline finalizado exitosamente. Imagen construida y comunicación verificada.'
+        }
+        failure {
+            echo 'El Pipeline ha fallado. Revisar los logs.'
+        }
         always {
-            echo 'Pipeline finalizado.'
+            echo 'Limpiando contenedores y espacio de trabajo...'
+            sh 'docker compose down'
+            cleanWs()
         }
     }
 }
